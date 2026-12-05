@@ -19,6 +19,6 @@ def main(simulations=None):
 if __name__ == "__main__":
     model = main()
     md = main("Copy")
-    md = main("Simulation")
+    md1= main("Simulation")
 
 

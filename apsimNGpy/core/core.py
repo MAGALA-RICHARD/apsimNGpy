@@ -50,7 +50,7 @@ from apsimNGpy.core_utils.database_utils import read_db_table
 from apsimNGpy.core_utils.utils import open_apsimx_file_in_window, is_scalar, timer
 from apsimNGpy.exceptions import ModelNotFoundError, NodeNotFoundError
 from apsimNGpy.manager.weather_loader import get_weather
-from apsimNGpy.settings import  MissingOption, SCRATCH
+from apsimNGpy.settings import MissingOption, SCRATCH
 from apsimNGpy.logger import logger
 from apsimNGpy.core.doc_strings import EDIT_MODEL_DOC
 
@@ -158,7 +158,6 @@ class CoreModel(PlotManager):
         self.path = None
         self._str_model = None
 
-
         # Metadata and experiment configuration
         self.base_name = None
         self.permutation = None
@@ -176,7 +175,7 @@ class CoreModel(PlotManager):
         self.run_method = None
 
         # Working directories
-        self.work_space =SCRATCH
+        self.work_space = SCRATCH
         self._met_file = None
 
         # Models namespace handle
@@ -900,7 +899,7 @@ class CoreModel(PlotManager):
             logger.info('Model not ran use other means to read data if that is the goal')
 
     def run(self, report_name: Union[tuple, list, str] = None,
-            simulations: Union[tuple, list] = None,
+            simulations: Union[tuple, list, str] = None,
             clean_up: bool = True,
             verbose: bool = False,
             timeout: int | None = DEFAULT_TIMEOUT,  # unlimited adjust, according to your simulation time complexity
@@ -965,9 +964,15 @@ class CoreModel(PlotManager):
 
            Related APIs: :attr:`results` and :meth:`get_simulated_output`.
              """
-
         #  apsim_bin_path = configuration.bin_path if apsim_bin_path is AUTO_PATH else apsim_bin_path
-        #
+        if simulations:
+            av = set(i.Name for i in self.simulations)
+            requested = {simulations} if isinstance(simulations, str) else set(simulations)
+            missing = requested - av
+            if missing:
+                raise ValueError(
+                    f"Simulation(s) `{', '.join(sorted(missing))}` not found. "
+                    f"Available simulations: `{', '.join(av)}`")
 
         def dispose_db():
             try:
@@ -996,7 +1001,7 @@ class CoreModel(PlotManager):
                 verbose=verbose,
                 to_csv=kwargs.get('to_csv', False),
                 timeout=timeout,
-                n_cores=cpu_count,
+                n_cores=cpu_count, simulations=simulations
             )
 
             if res.returncode == 0:
@@ -2612,7 +2617,7 @@ class CoreModel(PlotManager):
                     model_name,
                     model_type,
                 )
-                
+
             return self
         to_remove = ModelTools.find_child(self.Simulations, child_class=model_class, child_name=model_name)
         parent = to_remove.get_Parent()
@@ -2708,7 +2713,7 @@ class CoreModel(PlotManager):
                     f"Model node {path} was not found; no node was removed.",
                 )
             if not missing_ok:
-                #logger.exception('Node not found')
+                # logger.exception('Node not found')
                 raise
 
     def move_model(self, model_type: Models, new_parent_type: Models, model_name: str = None,

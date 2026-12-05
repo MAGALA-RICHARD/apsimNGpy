@@ -383,7 +383,7 @@ class Apsim:
         restoration of the loaded assemblies. It exists only to preserve
         backward compatibility.
         """
-        if path_checker(self._previous):
+        if self.path_checker(self._previous):
             if Path(self._previous).resolve() != Path(configuration.bin_path).resolve():
                 configuration.bin_path = self._previous
 
@@ -397,6 +397,8 @@ __all__ = [
 ]
 
 if __name__ == '__main__':
+    with Apsim() as app:
+        pass
     evp = '../.env'
     if Path(evp).exists():
         with Apsim(dotenv_path='../.env', bin_key=7990) as apsim:

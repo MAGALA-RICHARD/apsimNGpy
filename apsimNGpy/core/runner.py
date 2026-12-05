@@ -4,6 +4,7 @@ import contextlib
 import gc
 import os.path
 import platform
+import re
 import subprocess
 from functools import lru_cache, cache
 from pathlib import Path
@@ -54,8 +55,7 @@ def run_apsim_by_path(
         timeout: int | None = None,
         n_cores: int = -1,
         verbose: bool = False,
-        to_csv: bool = False,
-) -> subprocess.CompletedProcess[str]:
+        to_csv: bool = False, simulations=None) -> subprocess.CompletedProcess[str]:
     """
     Execute an APSIM model safely and reproducibly.
 
@@ -99,6 +99,7 @@ def run_apsim_by_path(
 
        files should have distinct names and valid path
     """
+
     # Resolve APSIM binary
     if bin_path is AUTO:
         bin_path = configuration.bin_path
@@ -132,6 +133,14 @@ def run_apsim_by_path(
     if to_csv:
         Path()
         cmd.append("--csv")
+    if simulations:
+        if isinstance(simulations, str):
+            simulations = [simulations]
+        else:
+            simulations = [*simulations]
+        simulations = ['--simulation-names', '|'.join(map(re.escape, simulations))]
+        print(simulations)
+        cmd.extend(simulations)
 
     logger.debug("Executing APSIM command: %s", " ".join(cmd))
 

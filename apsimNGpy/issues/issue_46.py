@@ -8,5 +8,5 @@ crop_df, crops = sg.soil_crop_params(bands, thickness_values_mm=[150, 150, 300, 
 # we are returning a dict for each crop
 for k, v in crop_df.items():
     # ('Maize', 'Wheat', 'Soybean') ['KL', 'LL', 'XF', 'KL', 'LL', 'XF', 'KL', 'LL', 'XF']
-    print(k, v['KL'].to_numpy().ravel())   # what the writer sets as SoilCrop.KL
+    print(k, v['XF'].to_numpy().ravel())   # what the writer sets as SoilCrop.KL
     # 12 values for 4 layers: [0.08 0.08 0.08 0.0655 0.0655 0.0655 ...]

@@ -288,7 +288,47 @@ class SoilManager:
                 else:
                     setattr(sol, column, _to_net_double_array(col.to_numpy(copy=False)))
 
-    def edit_soil_crop(self, crops_in: Sequence[str] = ()) -> None:
+    def edit_soil_crop(self) -> None:
+        """
+        Assign crop-specific KL, LL, and XF parameters to APSIM SoilCrop models.
+
+        Changes (Issue #46):
+        - Replaced the shared DataFrame with crop-specific DataFrames keyed by crop name.
+        - Each SoilCrop now receives its own KL, LL, and XF values, preventing
+          duplicate columns and incorrect parameter lengths.
+        - Existing SoilCrop models are updated; missing models are created.
+        - Removed the redundant `crops_in` argument because crop names are
+          obtained directly from the soil profile.
+        - Each parameter array contains one value per soil layer.
+
+        See: https://github.com/MAGALA-RICHARD/apsimNGpy/issues/46
+        """
+        self._ensure_soil_profile()
+        crop_params = self.soil_profile.get('soil_crop')
+        if not crop_params:
+            return
+
+        physical = find_child_of_class(self.simulation_model, Models.Soils.Physical)
+        if physical is None:
+            return
+
+        physical = CastHelper.CastAs[Models.Soils.Physical](physical) or physical
+        existing = {
+            soil.Name: CastHelper.CastAs[Models.Soils.SoilCrop](soil) or soil
+            for soil in find_all_in_scope(physical, child_class=Models.Soils.SoilCrop)
+        }
+
+        for crop, df in crop_params.items():
+            soilc = existing.get(crop)
+            if soilc is None:
+                soilc = Models.Soils.SoilCrop()
+                soilc.Name = crop
+                physical.Children.Add(soilc)
+
+            for prop in ('KL', 'LL', 'XF'):
+                values = df[prop].to_numpy(dtype='float64', copy=False)
+                setattr(soilc, prop, _to_net_double_array(values))
+    def _edit_soil_crop(self, crops_in: Sequence[str] = ()) -> None:
         """
         Edits the shared SoilCrop first, then adds explicit crop entries as requested.
         """

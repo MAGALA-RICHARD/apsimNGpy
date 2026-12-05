@@ -215,35 +215,33 @@ def pH(transform_data, thickness_values):
     return extend_soil_profile(soil_data=transform_data, var='PH', thickness_mm=thickness_values)
 
 
-def soil_crop_params(transformed_data, thickness_values_mm, crops: dict = None):
-    if isinstance(crops, dict):
-        crops = crops
-    elif crops is None:
+def soil_crop_params(transformed_data, *, thickness_values_mm, crops: dict = None):
+    """Generate crop-specific KL, LL, and XF profiles for APSIM soil layers."""
+    if crops is None:
         crops = default_crop_KL_XF
-    else:
-        raise ValueError(f"crops must be a dict, got {type(crops)} see example {default_crop_KL_XF}")
+    elif not isinstance(crops, dict):
+        raise TypeError(f"crops must be a dict, got {type(crops).__name__}")
+
     n_layers = len(thickness_values_mm)
+    cropLL = extend_soil_profile(
+        soil_data=transformed_data, var='LL15', thickness_mm=thickness_values_mm
+    )
 
-    def _calculate(kl_xf):
-        kl, xf = kl_xf
-        cropKL = kl * vary_soil_var_by_layer(n_layers, a=control_param_a, b=control_param_b)
-        cropXF = xf * vary_soil_var_by_layer(n_layers, a=control_param_a, b=0)[:n_layers]
-        return cropKL, cropXF
+    kl_factor = vary_soil_var_by_layer(n_layers, a=control_param_a, b=control_param_b)
+    xf_factor = vary_soil_var_by_layer(n_layers, a=control_param_a, b=0)[:n_layers]
 
-    cropLL = extend_soil_profile(soil_data=transformed_data, var='LL15', thickness_mm=thickness_values_mm)
-    names = []
-    _frame = []
-    for i in crops:
-        names.append([i + "KK", i + 'LL ', i + 'XF'])
-        cropKL, cropXF = _calculate(crops[i])
-        dfs = pd.DataFrame({'KL': cropKL, 'LL': cropLL, 'XF': cropXF})
-        _frame.append(dfs)
+    if any(len(v) != n_layers for v in (cropLL, kl_factor, xf_factor)):
+        raise ValueError("Crop parameter lengths must match the number of soil layers")
 
-    crop_frame = []
-    for i, dfc in zip(names, _frame):
-        crop_frame.append(dfc.rename(columns={"kl": i[0], "ll": i[1], "xf": i[2]}))
-    crop_df = pd.concat(crop_frame, join='outer', axis=1)
-    return crop_df, tuple(crops.keys())
+    crop_params = {}
+    for crop, (kl, xf) in crops.items():
+        crop_params[crop] = pd.DataFrame({
+            'KL': kl * kl_factor,
+            'LL': cropLL,
+            'XF': xf * xf_factor
+        })
+
+    return crop_params, tuple(crops)
 
 
 def adjust_dul(physical_data):

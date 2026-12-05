@@ -139,7 +139,6 @@ def run_apsim_by_path(
         else:
             simulations = [*simulations]
         simulations = ['--simulation-names', '|'.join(map(re.escape, simulations))]
-        print(simulations)
         cmd.extend(simulations)
 
     logger.debug("Executing APSIM command: %s", " ".join(cmd))
@@ -151,14 +150,12 @@ def run_apsim_by_path(
             stderr=subprocess.PIPE,
             timeout=timeout,
             check=False,
-            text=True,
-        )
+            text=True, )
 
     except subprocess.TimeoutExpired as exc:
         logger.exception("APSIM execution timed out after %s seconds", timeout)
         raise ApsimRuntimeError(
-            f"APSIM execution exceeded timeout ({timeout}s)"
-        ) from exc
+            f"APSIM execution exceeded timeout ({timeout}s)" ) from exc
 
     if verbose and result.stdout:
         logger.info(result.stdout.strip())
@@ -170,8 +167,7 @@ def run_apsim_by_path(
         raise ApsimRuntimeError(
             f"APSIM failed with exit code {result.returncode}\n"
             f"STDERR:\n{result.stderr}\n"
-            f"STDOUT:\n{result.stdout}"
-        )
+            f"STDOUT:\n{result.stdout}" )
 
     return result
 

@@ -257,31 +257,32 @@ def _dates_from_year_day(frame: pd.DataFrame) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(dates.to_numpy())
 
 
-def calculate_tav_amp(df: pd.DataFrame) -> tuple[float, float]:
-    """Calculate APSIM ``tav`` and ``amp`` from complete daily temperatures.
+def calculate_tav_amp(df):
+    """Return TAV and the mean annual monthly temperature range in °C."""
+    temps = df[["maxt", "mint"]].apply(pd.to_numeric, errors="coerce")
+    temps = temps.where(np.isfinite(temps))
+    tav = temps.mean().mean(skipna=False)
+    tav = round(float(tav), 3) if pd.notna(tav) else None
 
-    ``tav`` is mean annual air temperature. ``amp`` is the mean, across years,
-    of the annual range in monthly mean air temperature.  Daily mean air
-    temperature is approximated by ``(maxt + mint) / 2``.
-    """
+    if isinstance(df.index, pd.DatetimeIndex):
+        dates = df.index
+    elif {"year", "day"}.issubset(df.columns):
+        year = pd.to_numeric(df["year"], errors="coerce")
+        day = pd.to_numeric(df["day"], errors="coerce")
+        jan1 = pd.to_datetime(
+            {"year": year.where(year.mod(1).eq(0)), "month": 1, "day": 1},
+            errors="coerce",)
+        offset = day.where(day.between(1, 366) & day.mod(1).eq(0)) - 1
+        dates = pd.DatetimeIndex(jan1 + pd.to_timedelta(offset, unit="D"))
+        dates = dates.where(dates.year == year.to_numpy(dtype=float, na_value=np.nan))
+    else:
+        return tav, None
 
-    required = {"year", "day", "maxt", "mint"}
-    missing = required.difference(df.columns)
-    if missing:
-        raise ValueError(f"missing columns for tav/amp calculation: {sorted(missing)}")
-    dates = _dates_from_year_day(df)
-    mean_temp = (
-        pd.to_numeric(df["maxt"], errors="coerce").to_numpy()
-        + pd.to_numeric(df["mint"], errors="coerce").to_numpy()
-    ) / 2.0
-    series = pd.Series(mean_temp, index=dates).dropna()
-    if series.empty:
-        raise WeatherValidationError("temperature data contain no finite observations")
-    tav = float(series.mean())
-    monthly = series.resample("MS").mean()
-    annual_amp = monthly.groupby(monthly.index.year).agg(lambda x: x.max() - x.min())
-    amp = float(annual_amp.mean())
-    return round(tav, 3), round(amp, 3)
+    daily = temps.mean(axis=1, skipna=False)
+    monthly = daily.groupby([dates.year, dates.month]).mean().unstack()
+    monthly = monthly.reindex(columns=range(1, 13)).dropna()
+    amp = (monthly.max(axis=1) - monthly.min(axis=1)).mean()
+    return tav, round(float(amp), 2) if pd.notna(amp) else None
 
 
 def _replace_with_retry(
@@ -725,8 +726,7 @@ def get_weather(
     end: int = 2020,
     source: Literal["nasa", "nasapower", "daymet"] = "daymet",
     filename: str | Path = "__met_.met",
-    **kwargs: object,
-) -> str:
+    **kwargs: object,) -> str:
     """Acquire weather from a supported source and return the output path."""
 
     source = source.lower()  # type: ignore[assignment]
@@ -884,8 +884,7 @@ def read_apsim_met(
 def write_edited_met(
     old: str | Path,
     daf: pd.DataFrame,
-    filename: str = "edited_met.met",
-) -> str:
+    filename: str = "edited_met.met",) -> str:
     """Write edited data while preserving the source file's metadata header."""
 
     old_path = Path(old)

@@ -3975,8 +3975,7 @@ class CoreModel(PlotManager):
             "replace_met_file() is deprecated and will be removed in a future release. "
             "Please, use edit_model or edit_model_by_path or set Weather.FileName directly.",
             DeprecationWarning,
-            stacklevel=2,
-        )
+            stacklevel=2,)
 
         # Normalize & validate the input path early
         wf = os.fspath(weather_file)

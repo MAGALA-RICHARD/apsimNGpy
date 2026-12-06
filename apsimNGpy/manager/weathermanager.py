@@ -484,8 +484,7 @@ def calculate_tav_amp(df):
         day = pd.to_numeric(df["day"], errors="coerce")
         jan1 = pd.to_datetime(
             {"year": year.where(year.mod(1).eq(0)), "month": 1, "day": 1},
-            errors="coerce",
-        )
+            errors="coerce",)
         offset = day.where(day.between(1, 366) & day.mod(1).eq(0)) - 1
         dates = pd.DatetimeIndex(jan1 + pd.to_timedelta(offset, unit="D"))
         dates = dates.where(dates.year == year.to_numpy(dtype=float, na_value=np.nan))
@@ -964,3 +963,5 @@ if __name__ == '__main__':
 
     model.replace_met_file(weather_file=xp)
     model.run()
+    model.get_weather_from_web((-93.50456, 42.601247))
+    model.open_in_gui()

@@ -745,8 +745,7 @@ def nearest_iem_station(
     network: str = "IA_COOP",
     *,
     radius_km: float | None = None,
-    timeout: float = 30.0,
-) -> str:
+    timeout: float = 30.0,) -> str:
     """Return the nearest IEM station using great-circle distance."""
 
     target = _validate_lonlat(lonlat)
@@ -832,12 +831,10 @@ def get_iem_by_lonlat(
     met_tag: str = "",
     radius_km: float = 50.0,
     *,
-    network: str = "IA_COOP",
-) -> dict[str, str]:
+    network: str = "IA_COOP",) -> dict[str, str]:
     station = nearest_iem_station(lonlat, network=network, radius_km=radius_km)
     filepath = get_iem_by_station(
-        dates_tuple, station, path, met_tag, network=network
-    )
+        dates_tuple, station, path, met_tag, network=network)
     return {"station": station, "filepath": filepath}
 
 
@@ -845,8 +842,7 @@ def read_apsim_met(
     met_path: str | Path,
     skip: int | None = None,
     index_drop: int | Sequence[int] | None = None,
-    separator: str = r"\s+",
-) -> pd.DataFrame:
+    separator: str = r"\s+",) -> pd.DataFrame:
     """Read an APSIM weather file, detecting the column-header row by default."""
 
     path = Path(met_path)
@@ -898,15 +894,13 @@ def merge_columns(
     common_column: str | Sequence[str],
     df2: pd.DataFrame,
     fill_column: str,
-    df2_colummn: str,
-) -> pd.DataFrame:
+    df2_colummn: str,) -> pd.DataFrame:
     """Left-join and replace ``fill_column`` where ``df2_colummn`` is present."""
 
     keys = [common_column] if isinstance(common_column, str) else list(common_column)
     for name, frame, required in (
         ("df1_main", df1_main, set(keys) | {fill_column}),
-        ("df2", df2, set(keys) | {df2_colummn}),
-    ):
+        ("df2", df2, set(keys) | {df2_colummn}),):
         missing = required.difference(frame.columns)
         if missing:
             raise KeyError(f"{name} is missing columns: {sorted(missing)}")
@@ -937,8 +931,7 @@ def day_of_year_to_date(year: int, day_of_year: int) -> datetime:
 
 def impute_missing_leaps(
     dmet: pd.DataFrame,
-    fill: float | Mapping[str, float] | None = None,
-) -> pd.DataFrame:
+    fill: float | Mapping[str, float] | None = None,) -> pd.DataFrame:
     """Insert missing calendar days without fabricating meteorological values.
 
     By default inserted weather values remain ``NaN`` and must be imputed with

@@ -133,7 +133,7 @@ def run_apsim_by_path(
     if to_csv:
         Path()
         cmd.append("--csv")
-    if simulations:
+    if simulations is not None:
         if isinstance(simulations, str):
             simulations = [simulations]
         else:

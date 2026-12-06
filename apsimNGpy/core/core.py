@@ -965,14 +965,15 @@ class CoreModel(PlotManager):
            Related APIs: :attr:`results` and :meth:`get_simulated_output`.
              """
         #  apsim_bin_path = configuration.bin_path if apsim_bin_path is AUTO_PATH else apsim_bin_path
-        if simulations:
+        if simulations is not None:
             av = set(i.Name for i in self.simulations)
-            requested = {simulations} if isinstance(simulations, str) else set(simulations)
+            requested = {simulations} if isinstance(simulations, str) else set(str(s) for s in simulations)
             missing = requested - av
             if missing:
                 raise ValueError(
                     f"Simulation(s) `{', '.join(sorted(missing))}` not found. "
                     f"Available simulations: `{', '.join(av)}`")
+            simulations = requested
 
         def dispose_db():
             try:

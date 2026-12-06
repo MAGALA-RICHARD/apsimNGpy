@@ -107,7 +107,7 @@ class SoilManager:
     top_urea: float = 0,
     top_nh3: float = 0.5,
     top_nh4: float = 0.05
-    swcon:float =0.3,
+    swcon: float = 0.3,
 
     # ------------------------ Profile prep ------------------------
     def __post_init__(self):
@@ -149,7 +149,7 @@ class SoilManager:
                                                                top_urea=self.top_urea,
                                                                top_nh3=self.top_nh3,
                                                                top_nh4=self.top_nh4,
-                                                               swcon= self.swcon
+                                                               swcon=self.swcon
 
                                                                )
             else:
@@ -208,11 +208,8 @@ class SoilManager:
             longitude=lonlat[0],
             local_name=soil_series,
             data_source=(
-                f"{soil_series}: downloaded by apsimNGpy: `DownloadsurgoSoiltables` \n accessed from SSURGO on: {date_str}"
-
-            ),
-            comments=f"number of layers: {n_layers}, max depth: {max_depth}mm"
-        )
+                f"{soil_series}: downloaded by apsimNGpy: `DownloadsurgoSoiltables` \n accessed from SSURGO on: {date_str}"),
+            comments=f"number of layers: {n_layers}, max depth: {max_depth}mm")
         return soil_profile.cal_missingFromSurgo(metadata=meta_info,
                                                  top_finert=self.top_finert,
                                                  top_fom=self.top_fom,
@@ -328,6 +325,7 @@ class SoilManager:
             for prop in ('KL', 'LL', 'XF'):
                 values = df[prop].to_numpy(dtype='float64', copy=False)
                 setattr(soilc, prop, _to_net_double_array(values))
+
     def _edit_soil_crop(self, crops_in: Sequence[str] = ()) -> None:
         """
         Edits the shared SoilCrop first, then adds explicit crop entries as requested.

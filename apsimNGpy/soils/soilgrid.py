@@ -1,15 +1,14 @@
-import numpy as np
-import requests
+from functools import lru_cache
 from itertools import chain
+import numpy as np
 import pandas as pd
-from apsimNGpy.core_utils.utils import timer
+import requests
 from scipy.interpolate import interp1d
-from apsimNGpy.soils.soilmanager import vary_soil_var_by_layer
 from apsimNGpy.soils.saxon_rawls import (sat, cal_dul_from_sand_clay_OM,
                                          ks_from_soilgrids,
                                          cal_l15_from_sand_clay_OM)
-from tenacity import retry_if_exception_type, retry, stop_after_attempt, wait_exponential, wait_fixed
-from functools import lru_cache
+from apsimNGpy.soils.soilmanager import vary_soil_var_by_layer
+
 PARTICLE_DENSITY = 2.65  # g/cm³
 PHYSICAL_PROPERTIES = physic = {"BD", "LL15", "DUL", "SAT", "KS", "Sand", "Silt", "Clay", "AirDry", }
 control_param_a, control_param_b = 0, 0.2,
@@ -40,7 +39,6 @@ def extract_layers(data, property, stat="mean"):
 
 
 URL = "https://rest.isric.org/soilgrids/v2.0/properties/query"
-from functools import cache
 
 params = {
     "lat": 42.0,
@@ -92,7 +90,8 @@ def get_soil_grid_by_lonlat(**_params):
 
 
 def base_soil_grid_data(reset_index=True, **_params, ):
-    data, meta = get_soil_grid_by_lonlat(**params)
+    param_s = dict(_params)
+    data, meta = get_soil_grid_by_lonlat(**param_s)
     data_chain: list = list(chain.from_iterable(data))
     df_long = pd.DataFrame(data_chain)
     wide = df_long.pivot(index="depth", columns="name", values="value")
@@ -111,7 +110,6 @@ def separate_depth(depth_thickness):
 def get_depth(depth_thickness_mm):
     bottom_depth, top_depth = separate_depth(depth_thickness_mm)
     return [f"{t}-{b}" for t, b in zip(top_depth, bottom_depth)]
-
 
 
 def extend_soil_profile(var: str, soil_data, thickness_mm, kind="linear"):
@@ -175,6 +173,7 @@ def extend_soil_profile(var: str, soil_data, thickness_mm, kind="linear"):
 
     return np.asarray(arr, dtype=float)
 
+
 def transform_soil_grid_data(soil_data: pd.DataFrame):
     sdf = soil_data.copy()
 
@@ -226,7 +225,7 @@ def pH(transform_data, thickness_values):
     return extend_soil_profile(soil_data=transform_data, var='PH', thickness_mm=thickness_values)
 
 
-def soil_crop_params(transformed_data,  thickness_values_mm, crops: dict = None):
+def soil_crop_params(transformed_data, thickness_values_mm, crops: dict = None):
     """Generate crop-specific KL, LL, and XF profiles for APSIM soil layers."""
     if crops is None:
         crops = default_crop_KL_XF
@@ -309,7 +308,7 @@ def aggregate_data(transformed_data, *, thickness_mm, crops=None, metadata=None,
     Urea = pd.DataFrame(
         {'Thickness': thickness_mm, 'Depth': depth, 'InitialValues': np.full(n_layers, top_urea)})
     # crop specific parameters e.g KL, XF
-    cp_df, _crops = soil_crop_params(transformed_data, thickness_mm,)
+    cp_df, _crops = soil_crop_params(transformed_data, thickness_mm, )
     # initial waters
     _physical['DUL'] = adjust_dul(_physical)
     water = pd.DataFrame(
@@ -333,7 +332,6 @@ def aggregate_data(transformed_data, *, thickness_mm, crops=None, metadata=None,
     return out
 
 
-
 def get_soil_profile_soil_grid(lonlat,
                                thickness_values_mm,
                                top_finert=0.88,
@@ -344,8 +342,7 @@ def get_soil_profile_soil_grid(lonlat,
                                swcon=0.3,
                                top_urea=0,
                                top_nh3=0.5,
-                               top_nh4=0.05
-                               ):
+                               top_nh4=0.05):
     """
     Retrieve and construct an APSIM-ready soil profile from SoilGrids data
     for a given geographic location.

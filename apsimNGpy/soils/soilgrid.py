@@ -135,7 +135,7 @@ def extend_soil_profile(var: str, soil_data, thickness_mm, kind="linear"):
     Notes
     -----
     Fixes https://github.com/MAGALA-RICHARD/apsimNGpy/issues/47
-    - Uses SoilGrids band midpoints instead of bottom depths.
+    - Sorts SoilGrids bands by numeric midpoint before interpolation.
     - Holds boundary values constant instead of extrapolating.
     - Preserves the original API, return type, interpolation methods,
       and nearest-neighbor fallback for negative interpolated values.
@@ -152,8 +152,10 @@ def extend_soil_profile(var: str, soil_data, thickness_mm, kind="linear"):
 
     if not len(x) or len(x) != len(y) or np.any(~np.isfinite(x)) or np.any(~np.isfinite(y)):
         raise ValueError(f"Invalid soil profile data for {var!r}")
+    order = np.argsort(x)
+    x, y = x[order], y[order]
     if np.any(np.diff(x) <= 0):
-        raise ValueError("SoilGrids depth midpoints must be strictly increasing")
+        raise ValueError("SoilGrids depth midpoints must be unique")
 
     bottoms = np.cumsum(thickness / 10)
     tops = np.concatenate(([0], bottoms[:-1]))
@@ -164,7 +166,7 @@ def extend_soil_profile(var: str, soil_data, thickness_mm, kind="linear"):
             return np.full(len(x_new), y[0], dtype=float)
         return interp1d(
             x, y, kind=method, bounds_error=False,
-            fill_value=(y[0], y[-1])
+            fill_value=(y[0], y[-1]), assume_sorted=True
         )(x_new)
 
     arr = interp(kind)
@@ -238,9 +240,8 @@ def soil_crop_params(transformed_data, thickness_values_mm, crops: dict = None):
     )
 
     kl_factor = vary_soil_var_by_layer(n_layers, a=control_param_a, b=control_param_b)
-    xf_factor = vary_soil_var_by_layer(n_layers, a=control_param_a, b=0)[:n_layers]
 
-    if any(len(v) != n_layers for v in (cropLL, kl_factor, xf_factor)):
+    if any(len(v) != n_layers for v in (cropLL, kl_factor)):
         raise ValueError("Crop parameter lengths must match the number of soil layers")
 
     crop_params = {}
@@ -248,7 +249,7 @@ def soil_crop_params(transformed_data, thickness_values_mm, crops: dict = None):
         crop_params[crop] = pd.DataFrame({
             'KL': kl * kl_factor,
             'LL': cropLL,
-            'XF': xf * xf_factor
+            'XF': np.full(n_layers, xf, dtype=float)
         })
 
     return crop_params, tuple(crops)

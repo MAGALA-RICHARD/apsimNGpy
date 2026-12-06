@@ -471,28 +471,49 @@ def get_nasa(lonlat, start, end):
 
 
 def calculate_tav_amp(df):
-    mean_maxt = df['maxt'].mean(skipna=True, numeric_only=None)
-    mean_mint = df['mint'].mean(skipna=True, numeric_only=None)
-    AMP = round(mean_maxt - mean_mint, 2)
-    tav = round(np.mean([mean_maxt, mean_mint]), 3)
-    return tav, AMP
+    """Return TAV and the mean annual monthly temperature range in °C."""
+    temps = df[["maxt", "mint"]].apply(pd.to_numeric, errors="coerce")
+    temps = temps.where(np.isfinite(temps))
+    tav = temps.mean().mean(skipna=False)
+    tav = round(float(tav), 3) if pd.notna(tav) else None
 
+    if isinstance(df.index, pd.DatetimeIndex):
+        dates = df.index
+    elif {"year", "day"}.issubset(df.columns):
+        year = pd.to_numeric(df["year"], errors="coerce")
+        day = pd.to_numeric(df["day"], errors="coerce")
+        jan1 = pd.to_datetime(
+            {"year": year.where(year.mod(1).eq(0)), "month": 1, "day": 1},
+            errors="coerce",
+        )
+        offset = day.where(day.between(1, 366) & day.mod(1).eq(0)) - 1
+        dates = pd.DatetimeIndex(jan1 + pd.to_timedelta(offset, unit="D"))
+        dates = dates.where(dates.year == year.to_numpy(dtype=float, na_value=np.nan))
+    else:
+        return tav, None
 
-def _create_met_header(met_file_name, lonlat, tav, AMP, site=None):
-    if not site:
-        site = 'Not stated'
-    if os.path.isfile(met_file_name):
-        os.remove(met_file_name)
-    headers = ['year', 'day', 'radn', 'maxt', 'mint', 'rain']
-    header_string = " ".join(headers) + "\n"
-    # close and append new lines
-    with open(met_file_name, "a") as f2app:
-        f2app.writelines(
-            [f'!site: {site}\n', f'latitude = {lonlat[1]} \n', f'longitude = {lonlat[0]}\n', f'tav ={tav}\n',
-             f'amp ={AMP}\n'])
-        f2app.writelines([header_string])
-        f2app.writelines(['() () (MJ/m2/day) (oC) (oC) (mm)\n'])
+    daily = temps.mean(axis=1, skipna=False)
+    monthly = daily.groupby([dates.year, dates.month]).mean().unstack()
+    monthly = monthly.reindex(columns=range(1, 13)).dropna()
+    amp = (monthly.max(axis=1) - monthly.min(axis=1)).mean()
+    return tav, round(float(amp), 2) if pd.notna(amp) else None
 
+def _create_met_header(met_file_name, lonlat, tav='', AMP='', site=None):
+    lines = [
+        f"!site: {site or 'Not stated'}\n",
+        f"latitude = {lonlat[1]}\n",
+        f"longitude = {lonlat[0]}\n",
+    ]
+    for name, value in (("tav", tav), ("amp", AMP)):
+        if value is not None and str(value).strip():
+            lines.append(f"{name} = {value}\n")
+
+    lines.extend([
+        "year day radn maxt mint rain\n",
+        "() () (MJ/m2/day) (oC) (oC) (mm)\n",
+    ])
+    with open(met_file_name, "w", encoding="utf-8") as met_file:
+        met_file.writelines(lines)
 
 @lru_cache(maxsize=50)
 def impute_data(met, method="mean", verbose=False, **kwargs):
@@ -595,8 +616,8 @@ def get_nasa_data(lonlat, start, end):
 @lru_cache(maxsize=700)  # since it is returning just strings no problem caching it
 def get_met_nasa_power(lonlat, start=1990, end=2000, fname='get_met_nasa_power.met', site=None):
     df = get_nasa_data(lonlat, start, end)
-    tav, AMP = calculate_tav_amp(df)
-    _create_met_header(fname, lonlat, tav, AMP, site=site)
+    #tav, AMP = calculate_tav_amp(df)
+    _create_met_header(fname, lonlat, tav='', AMP='', site=site)
     data_rows = []
     headers = ['year', 'day', 'radn', 'maxt', 'mint', 'rain']
     for index, row in df.iterrows():

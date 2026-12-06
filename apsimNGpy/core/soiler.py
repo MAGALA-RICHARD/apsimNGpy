@@ -1,6 +1,6 @@
 import datetime as dt
-from dataclasses import dataclass
-from typing import Optional, Sequence, Tuple, Mapping, Any
+from dataclasses import dataclass, field
+from typing import Optional, Sequence, Tuple, Mapping
 
 import numpy as np
 from pandas import DataFrame
@@ -8,7 +8,6 @@ from pandas import DataFrame
 from apsimNGpy.core.model_tools import find_all_in_scope, CastHelper
 from apsimNGpy.core.model_tools import find_child_of_class
 from apsimNGpy.starter.starter import CLR
-from apsimNGpy.core_utils.soil_lay_calculator import auto_gen_thickness_layers
 from apsimNGpy.logger import logger
 from apsimNGpy.soils.helpers import _is_within_USA_mainland
 from apsimNGpy.soils.soilgrid import get_soil_profile_soil_grid
@@ -89,78 +88,101 @@ class Soils(Models.Soils.Soil):
 class SoilManager:
     simulation_model: Models.Core.Simulation
     lonlat: Optional[Tuple[float, float]] = None
-    soil_tables: Optional[Sequence[Any]] = None
+    soil_tables: Optional[Mapping] = None
     soil_series: str = None
-    thickness_sequence: Optional[Sequence[Any]] = 'auto'
+    thickness_sequence: Optional[Sequence[float] | str] = 'auto'
     thickness_value: int = None  # mm
     max_depth: Optional[int] = 2400  # mm
     n_layers: int = 10
     thinnest_layer: int = 100  # mm
     thickness_growth_rate: float = 1.5  # unit less
     soil_profile: Optional[Mapping] = None  # cached once
-    source: str = 'isric'
-    top_finert: float = 0.65,
-    top_fom: float = 180,
-    top_fbiom: float = 0.04,
-    fom_cnr: float = 40,
-    soil_cnr: float = 12,
-    top_urea: float = 0,
-    top_nh3: float = 0.5,
+    source: str = 'soil grid'
+    top_finert: float = 0.65
+    top_fom: float = 180
+    top_fbiom: float = 0.04
+    fom_cnr: float = 40
+    soil_cnr: float = 12
+    top_urea: float = 0
+    top_nh3: float = 0.5
     top_nh4: float = 0.05
-    swcon: float = 0.3,
+    swcon: float = 0.3
+    _profile_thickness: Optional[np.ndarray] = field(init=False, default=None, compare=False)
 
-    # ------------------------ Profile prep ------------------------
-    def __post_init__(self):
-        if self.thickness_sequence == 'auto':
-            self.thickness_sequence = auto_gen_thickness_layers(max_depth=self.max_depth,
-                                                                n_layers=self.n_layers,
-                                                                thin_thickness=self.thinnest_layer,
-                                                                growth_type='linear',
-                                                                thick_growth_rate=self.thickness_growth_rate)
+    def _target_thickness(self) -> np.ndarray:
+        physical = find_child_of_class(self.simulation_model, child_class=Models.Soils.Physical)
+        if physical is None:
+            raise ValueError("The target APSIM simulation must have a Soil Physical model.")
+        physical = CastHelper.CastAs[Models.Soils.Physical](physical) or physical
+        thickness = np.asarray(physical.Thickness, dtype=float)
+        if thickness.ndim != 1 or not thickness.size or not np.all(np.isfinite(thickness) & (thickness > 0)):
+            raise ValueError("Target APSIM Physical.Thickness must contain positive, finite layer sizes in mm.")
+        return thickness
 
-    def _ensure_soil_profile(self) -> None:
+    @staticmethod
+    def _check_thickness(label, values, target) -> None:
+        thickness = np.asarray(values, dtype=float)
+        if not np.array_equal(thickness, target):
+            raise ValueError(
+                f"{label} has layer thicknesses {thickness.tolist()} mm. "
+                f"Expected APSIM Physical.Thickness {target.tolist()} mm in the same order."
+            )
+
+    def _check_layer_table(self, name, table, target) -> None:
+        if len(table) != target.size:
+            raise ValueError(f"Soil table {name!r} has {len(table)} layers. Expected {target.size} APSIM layers.")
+        if 'Thickness' in table:
+            self._check_thickness(f"{name!r}.Thickness", table['Thickness'], target)
+
+    def _ensure_soil_profile(self) -> np.ndarray:
+        """Prepare a profile on the target grid and validate all replacement tables.
+
+        Tables without explicit thicknesses must already be ordered on the target grid.
         """
-        Prepare `self.soil_profile` ONCE. No-ops if already set.
-        This avoids re-downloading SSURGO and re-organizing on every edit.
-        """
-        if self.soil_profile is not None:
-            return
+        target = self._target_thickness()
+        if self.thickness_sequence is not None and not (
+            isinstance(self.thickness_sequence, str) and self.thickness_sequence == 'auto'
+        ):
+            self._check_thickness("thickness_sequence", self.thickness_sequence, target)
+        elif self.thickness_value is not None:
+            self._check_thickness("thickness_value", np.full(target.shape, self.thickness_value), target)
 
-        if self.lonlat is not None:
-            if self.source.lower() == 'ssurgo':
+        if self._profile_thickness is not None:
+            self._check_thickness("Prepared profile", self._profile_thickness, target)
+        profile = self.soil_profile
+        if profile is None:
+            profile = self.soil_tables if isinstance(self.soil_tables, Mapping) else None
+        if profile is None:
+            if self.lonlat is None:
+                raise ValueError("Supply a soil profile, soil tables, or coordinates for the replacement.")
+            source = self.source.lower()
+            if source == 'ssurgo':
                 if not _is_within_USA_mainland(self.lonlat):
-                    raise ValueError(f'Coordinates:  {self.lonlat} are outside USA. Please use source =`isric` instead')
-                self.soil_profile = self.get_soil_profile_from_lonlat_ssurgo(
-                    self.lonlat,
-                    thickness=self.thickness_value,
-                    n_layers=self.n_layers,
-                    max_depth=self.max_depth,
-                    soil_series=self.soil_series,
-                    thickness_sequence=self.thickness_sequence,
+                    raise ValueError(f"Coordinates {self.lonlat} are outside the USA. Use source='isric'.")
+                profile = self.get_soil_profile_from_lonlat_ssurgo(
+                    self.lonlat, soil_series=self.soil_series, thickness_sequence=target.tolist(),
+                    n_layers=target.size, max_depth=target.sum(),
                 )
-            elif self.source.lower() == 'isric':
-                self.soil_profile = get_soil_profile_soil_grid(lonlat=self.lonlat,
-                                                               thickness_values_mm=self.thickness_sequence,
-                                                               top_finert=self.top_finert,
-                                                               top_fom=self.top_fom,
-                                                               top_fbiom=self.top_fbiom,
-                                                               fom_cnr=self.fom_cnr,
-                                                               soil_cnr=self.soil_cnr,
-                                                               top_urea=self.top_urea,
-                                                               top_nh3=self.top_nh3,
-                                                               top_nh4=self.top_nh4,
-                                                               swcon=self.swcon
-
-                                                               )
+            elif source in ('isric', 'soil grid'):
+                profile = get_soil_profile_soil_grid(
+                    lonlat=self.lonlat, thickness_values_mm=target.tolist(), top_finert=self.top_finert,
+                    top_fom=self.top_fom, top_fbiom=self.top_fbiom, fom_cnr=self.fom_cnr, soil_cnr=self.soil_cnr,
+                    top_urea=self.top_urea, top_nh3=self.top_nh3, top_nh4=self.top_nh4, swcon=self.swcon,
+                )
             else:
-                raise NotImplementedError(
-                    f' source `{self.source}` not supported. Please choose from `isric` or `ssurgo`')
+                raise NotImplementedError(f"Source {self.source!r} is unsupported. Choose 'isric' or 'ssurgo'.")
 
-        # Fallback to provided tables (dict-like expected)
-        if isinstance(self.soil_tables, dict):
-            self.soil_profile = self.soil_tables
-            self.thickness_sequence = self.soil_tables.get('Thickness', self.thickness_sequence)
-            return
+        if 'Thickness' in profile:
+            self._check_thickness("Profile Thickness", profile['Thickness'], target)
+        for name, table in profile.items():
+            if name == 'soil_crop' and self._has_crop_tables(table):
+                for crop, crop_table in table.items():
+                    self._check_layer_table(f"soil_crop.{crop}", crop_table, target)
+            elif name not in ('Thickness', 'meta_info') and isinstance(table, (DataFrame, Mapping)):
+                self._check_layer_table(name, DataFrame(table) if isinstance(table, Mapping) else table, target)
+        self.soil_profile = profile
+        self._profile_thickness = target.copy()
+        return target
 
     # @staticmethod
     def get_soil_profile_from_lonlat_ssurgo(self,
@@ -171,9 +193,9 @@ class SoilManager:
                                             thickness=None,
                                             max_depth=2400,
                                             n_layers=10, ):
-        assert any([thickness_sequence, thickness]), \
-            "both thickness_sequence and thickness must not be None"
-        if all([thickness_sequence, thickness]):
+        if thickness_sequence is None and thickness is None:
+            raise ValueError("Supply thickness_sequence or thickness.")
+        if thickness_sequence is not None and thickness is not None:
             logger.warning(
                 'Both "thickness_sequence" and "thickness" are provided; only "thickness_sequence" will be used.'
             )
@@ -208,8 +230,11 @@ class SoilManager:
             longitude=lonlat[0],
             local_name=soil_series,
             data_source=(
-                f"{soil_series}: downloaded by apsimNGpy: `DownloadsurgoSoiltables` \n accessed from SSURGO on: {date_str}"),
-            comments=f"number of layers: {n_layers}, max depth: {max_depth}mm")
+                f"{soil_series}: downloaded by apsimNGpy: `DownloadsurgoSoiltables` \n accessed from SSURGO on: {date_str}"
+
+            ),
+            comments=f"number of layers: {n_layers}, max depth: {max_depth}mm"
+        )
         return soil_profile.cal_missingFromSurgo(metadata=meta_info,
                                                  top_finert=self.top_finert,
                                                  top_fom=self.top_fom,
@@ -222,153 +247,71 @@ class SoilManager:
 
     # ------------------------ Editors ------------------------
 
+    def _set_layer_values(self, section, name, table, target) -> None:
+        """Write layer values without letting depth labels redefine the layer grid."""
+        if isinstance(table, Mapping):
+            table = DataFrame(table)
+        self._check_layer_table(name, table, target)
+        attrs = set(dir(section))
+        properties = [prop for prop in table if prop in attrs and prop != 'Depth']
+        current = getattr(section, 'Thickness', None)
+        if properties and 'Thickness' not in properties and current is not None and len(current):
+            self._check_thickness(f"Target {name!r}.Thickness", current, target)
+        values = {prop: _to_net_double_array(table[prop].to_numpy(copy=False)) for prop in properties}
+        for prop, value in values.items():
+            setattr(section, prop, value)
+
     def _edit_soil_section(self, section_key: str, model_type, data=None) -> None:
-        """
-        Generic editor: sets properties on a .NET soil section from a pandas DataFrame
-        found in self.soil_profile[section_key]. Uses vectorized conversion and .NET arrays.
-        if not data:
-           then data is loaded from the default soil profile
-        data is used to load ancillary soil info not from self.soil_profile[section_key]
-        """
-        self._ensure_soil_profile()
-
+        target = self._ensure_soil_profile()
         section = find_child_of_class(self.simulation_model, child_class=model_type)
-        if section:
-            cast_as = CastHelper.CastAs[model_type]  # cache the generic once
-            tmp = cast_as(section)
-            if tmp:
-                section = tmp
+        if section is not None:
+            section = CastHelper.CastAs[model_type](section) or section
         else:
-            section = model_type()  # NOTE: if needed, attach to parent outside
-        if data:
-            df = data
-        else:
-            df = self.soil_profile[section_key]
-
-        # Cache attribute membership to avoid repeated hasattr C-bound lookups
-        # (dir() is surprisingly cheap vs many hasattr calls)
-        attr_set = set(dir(section))
-        if isinstance(df, dict):
-            df = DataFrame.from_dict(df)
-        for prop in df:
-            if prop not in attr_set:
-                continue
-
-            col = df[prop]
-            if prop == 'Depth':
-                # Depth often strings like "[0-100]"; keep as-is to avoid coercion overhead
-                setattr(section, prop, col.values)
-            else:
-                # Vectorized -> .NET double[] in one shot
-                setattr(section, prop, _to_net_double_array(col.to_numpy(copy=False)))
+            section = model_type()
+        table = self.soil_profile[section_key] if data is None else data
+        self._set_layer_values(section, section_key, table, target)
 
     def edit_solute_sections(self) -> None:
-        self._ensure_soil_profile()
-        all_solutes = find_all_in_scope(self.simulation_model, child_class=Models.Soils.Solute)
-        if not all_solutes:
-            return
+        target = self._ensure_soil_profile()
+        for solute in find_all_in_scope(self.simulation_model, child_class=Models.Soils.Solute) or ():
+            solute = CastHelper.CastAs[Models.Soils.Solute](solute) or solute
+            table = self.soil_profile.get(solute.Name)
+            if table is not None:
+                self._set_layer_values(solute, solute.Name, table, target)
 
-        for sol in all_solutes:
-            sol = CastHelper.CastAs[Models.Soils.Solute](sol)
-            name = sol.Name
-            df = self.soil_profile.get(name)
-            if df is None:
-                continue
+    @staticmethod
+    def _has_crop_tables(table) -> bool:
+        return isinstance(table, Mapping) and any(isinstance(value, DataFrame) for value in table.values())
 
-            attr_set = set(dir(sol))
-            for column in df.columns:
-                if column not in attr_set:
-                    continue
-                col = df[column]
-                if column == 'Depth':
-                    setattr(sol, column, col.values)
-                else:
-                    setattr(sol, column, _to_net_double_array(col.to_numpy(copy=False)))
-
-    def edit_soil_crop(self) -> None:
-        """
-        Assign crop-specific KL, LL, and XF parameters to APSIM SoilCrop models.
-
-        Changes (Issue #46):
-        - Replaced the shared DataFrame with crop-specific DataFrames keyed by crop name.
-        - Each SoilCrop now receives its own KL, LL, and XF values, preventing
-          duplicate columns and incorrect parameter lengths.
-        - Existing SoilCrop models are updated; missing models are created.
-        - Removed the redundant `crops_in` argument because crop names are
-          obtained directly from the soil profile.
-        - Each parameter array contains one value per soil layer.
-
-        See: https://github.com/MAGALA-RICHARD/apsimNGpy/issues/46
-        """
-        self._ensure_soil_profile()
-        crop_params = self.soil_profile.get('soil_crop')
-        if not crop_params:
-            return
-
-        physical = find_child_of_class(self.simulation_model, Models.Soils.Physical)
-        if physical is None:
-            return
-
-        physical = CastHelper.CastAs[Models.Soils.Physical](physical) or physical
-        existing = {
-            soil.Name: CastHelper.CastAs[Models.Soils.SoilCrop](soil) or soil
-            for soil in find_all_in_scope(physical, child_class=Models.Soils.SoilCrop)
-        }
-
-        for crop, df in crop_params.items():
-            soilc = existing.get(crop)
-            if soilc is None:
-                soilc = Models.Soils.SoilCrop()
-                soilc.Name = crop
-                physical.Children.Add(soilc)
-
-            for prop in ('KL', 'LL', 'XF'):
-                values = df[prop].to_numpy(dtype='float64', copy=False)
-                setattr(soilc, prop, _to_net_double_array(values))
-
-    def _edit_soil_crop(self, crops_in: Sequence[str] = ()) -> None:
-        """
-        Edits the shared SoilCrop first, then adds explicit crop entries as requested.
-        """
-        self._ensure_soil_profile()
-        df = self.soil_profile.get('soil_crop')
-        if df is None:
+    def edit_soil_crop(self, crops_in: Sequence[str] = ()) -> None:
+        """Update existing crop profiles and add requested crops on the APSIM grid."""
+        target = self._ensure_soil_profile()
+        table = self.soil_profile.get('soil_crop')
+        if table is None:
             return
         physical = find_child_of_class(parent=self.simulation_model, child_class=Models.Soils.Physical)
-        if not physical:
+        if physical is None:
             return
         physical = CastHelper.CastAs[Models.Soils.Physical](physical) or physical
+        crop_soils = find_all_in_scope(physical, child_class=Models.Soils.SoilCrop) or ()
+        crop_tables = None
+        if self._has_crop_tables(table):
+            crop_tables = {name.casefold().removesuffix('soil'): values for name, values in table.items()}
 
-        crop_soil = find_all_in_scope(physical, child_class=Models.Soils.SoilCrop)
-        if not crop_soil:
-            return
-        for soilc in crop_soil:
-            crop_soil = CastHelper.CastAs[Models.Soils.SoilCrop](soilc) or crop_soil
-
-            attr_set = set(dir(crop_soil))
-            for prop in df.columns:
-                if prop not in attr_set:
-                    continue
-                col = df[prop]
-                if prop == 'Depth':
-                    setattr(crop_soil, prop, col.values)
-                else:
-                    setattr(crop_soil, prop, _to_net_double_array(col.to_numpy(copy=False)))
-
-        # Add explicit crop entries, copying values in bulk
+        for crop_soil in crop_soils:
+            crop_soil = CastHelper.CastAs[Models.Soils.SoilCrop](crop_soil) or crop_soil
+            name = crop_soil.Name
+            values = table if crop_tables is None else crop_tables.get(name.casefold().removesuffix('soil'))
+            if values is not None:
+                self._set_layer_values(crop_soil, name, values, target)
         for crop in crops_in or ():
-            sc = Models.Soils.SoilCrop()
-            sc.Name = crop
-            attr_set2 = set(dir(sc))
-            for prop in df.columns:
-                if prop not in attr_set2:
-                    continue
-                col = df[prop]
-                if prop == 'Depth':
-                    setattr(sc, prop, col.values)
-                else:
-                    setattr(sc, prop, _to_net_double_array(col.to_numpy(copy=False)))
-            physical.Children.Add(sc)
+            values = table if crop_tables is None else crop_tables.get(crop.casefold().removesuffix('soil'))
+            if values is None:
+                raise ValueError(f"No layer data available for requested crop {crop!r}.")
+            crop_soil = Models.Soils.SoilCrop()
+            crop_soil.Name = crop
+            self._set_layer_values(crop_soil, crop, values, target)
+            physical.Children.Add(crop_soil)
 
     # Thin wrappers
     def edit_soil_physical(self) -> None:
@@ -433,6 +376,6 @@ if __name__ == "__main__":
     soil.edit_soil_initial_water()
     soil.edit_solute_sections()
     soil.edit_soil_water_balance()
-    soil.edit_soil_crop()
+    soil.edit_soil_crop(crops_in=['Soybean'])
     model.save()
     model.preview_simulation()

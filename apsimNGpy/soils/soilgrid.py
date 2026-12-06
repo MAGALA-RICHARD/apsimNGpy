@@ -113,56 +113,67 @@ def get_depth(depth_thickness_mm):
     return [f"{t}-{b}" for t, b in zip(top_depth, bottom_depth)]
 
 
-def extend_soil_profile(
-        var: str,
-        soil_data,
-        thickness_mm,
-        kind="linear",
-):
+
+def extend_soil_profile(var: str, soil_data, thickness_mm, kind="linear"):
     """
-    Interpolate / extrapolate a soil variable onto APSIM layers.
+    Interpolate a SoilGrids variable onto APSIM soil layers.
 
     Parameters
     ----------
     var : str
-        Column name (e.g. 'soc', 'clay').
-    soil_data : DataFrame
-        Must contain 'depth' and var columns.
+        Soil variable to interpolate (e.g., 'LL15', 'soc', 'clay').
+    soil_data : pandas.DataFrame
+        Soil data containing 'depth' and the requested variable.
     thickness_mm : sequence
-        APSIM layer thicknesses in mm.
+        Target APSIM soil layer thicknesses in millimeters.
+    kind : str, optional
+        Interpolation method. Defaults to 'linear'.
+
+    Returns
+    -------
+    numpy.ndarray
+        Interpolated values, one per APSIM soil layer.
+
+    Notes
+    -----
+    Fixes https://github.com/MAGALA-RICHARD/apsimNGpy/issues/47
+    - Uses SoilGrids band midpoints instead of bottom depths.
+    - Holds boundary values constant instead of extrapolating.
+    - Preserves the original API, return type, interpolation methods,
+      and nearest-neighbor fallback for negative interpolated values.
     """
+    thickness = np.asarray(thickness_mm, dtype=float)
+    if thickness.ndim != 1 or np.any(~np.isfinite(thickness)) or np.any(thickness <= 0):
+        raise ValueError("thickness_mm must contain positive, finite layer thicknesses")
+    if not len(thickness):
+        return np.array([], dtype=float)
 
-    # use bottom depth (cm) as interpolation axis
-    depths = soil_data["depth"].astype(str)
-    x = np.array([
-        int(d.split("-")[1].replace("cm", ""))
-        for d in depths
-    ])
+    depths = soil_data["depth"].astype(str).str.replace("cm", "", regex=False).str.split("-")
+    x = np.array([(float(d[0]) + float(d[1])) / 2 for d in depths])
+    y = soil_data[var].to_numpy(dtype=float)
 
-    y = soil_data[var].to_numpy()
+    if not len(x) or len(x) != len(y) or np.any(~np.isfinite(x)) or np.any(~np.isfinite(y)):
+        raise ValueError(f"Invalid soil profile data for {var!r}")
+    if np.any(np.diff(x) <= 0):
+        raise ValueError("SoilGrids depth midpoints must be strictly increasing")
 
-    # APSIM target depths = cumulative thickness midpoints
-    thickness_cm = np.asarray(thickness_mm) / 10
-    bottoms = np.cumsum(thickness_cm)
-    tops = np.concatenate([[0], bottoms[:-1]])
+    bottoms = np.cumsum(thickness / 10)
+    tops = np.concatenate(([0], bottoms[:-1]))
     x_new = (tops + bottoms) / 2
 
     def interp(method):
-        f = interp1d(
-            x,
-            y,
-            kind=method,
-            fill_value="extrapolate",
-            bounds_error=False,
-        )
-        return f(x_new)
+        if len(x) == 1:
+            return np.full(len(x_new), y[0], dtype=float)
+        return interp1d(
+            x, y, kind=method, bounds_error=False,
+            fill_value=(y[0], y[-1])
+        )(x_new)
 
     arr = interp(kind)
     if np.any(arr < 0):
-        kind = 'nearest'
-        arr = interp(kind)
-    return arr
+        arr = interp("nearest")
 
+    return np.asarray(arr, dtype=float)
 
 def transform_soil_grid_data(soil_data: pd.DataFrame):
     sdf = soil_data.copy()
@@ -215,7 +226,7 @@ def pH(transform_data, thickness_values):
     return extend_soil_profile(soil_data=transform_data, var='PH', thickness_mm=thickness_values)
 
 
-def soil_crop_params(transformed_data, *, thickness_values_mm, crops: dict = None):
+def soil_crop_params(transformed_data,  thickness_values_mm, crops: dict = None):
     """Generate crop-specific KL, LL, and XF profiles for APSIM soil layers."""
     if crops is None:
         crops = default_crop_KL_XF
@@ -298,7 +309,7 @@ def aggregate_data(transformed_data, *, thickness_mm, crops=None, metadata=None,
     Urea = pd.DataFrame(
         {'Thickness': thickness_mm, 'Depth': depth, 'InitialValues': np.full(n_layers, top_urea)})
     # crop specific parameters e.g KL, XF
-    cp_df, _crops = soil_crop_params(transformed_data, thickness_mm, crops=crops)
+    cp_df, _crops = soil_crop_params(transformed_data, thickness_mm,)
     # initial waters
     _physical['DUL'] = adjust_dul(_physical)
     water = pd.DataFrame(

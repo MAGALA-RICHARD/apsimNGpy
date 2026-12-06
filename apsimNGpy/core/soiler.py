@@ -98,7 +98,7 @@ class SoilManager:
     thinnest_layer: int = 100  # mm
     thickness_growth_rate: float = 1.5  # unit less
     soil_profile: Optional[Mapping] = None  # cached once
-    source: str = 'soil grid',
+    source: str = 'isric'
     top_finert: float = 0.65,
     top_fom: float = 180,
     top_fbiom: float = 0.04,
@@ -425,14 +425,14 @@ if __name__ == "__main__":
     from apsimNGpy.core.apsim import ApsimModel
 
     model = ApsimModel('Maize', out_path='out__maize.apsimx')
-    # soil = SoilManager(simulation_model=model.simulations[0], lonlat=(-93.97702, 42.8780025), soil_tables=[])
-    # # sp = soil.get_soil_profile_from_lonlat(lonlat=(-92.297702, 41.321), thickness=100)
-    # soil.edit_soil_physical()
-    # soil.edit_soil_chemical()
-    # soil.edit_soil_organic()
-    # soil.edit_soil_initial_water()
-    # soil.edit_solute_sections()
-    # soil.edit_soil_water_balance()
-    # soil.edit_soil_crop(crops_in=['Soybean'])
-    # model.save()
-    # model.preview_simulation()
+    soil = SoilManager(simulation_model=model.simulations[0], lonlat=(-93.97702, 42.8780025), soil_tables=[])
+    # sp = soil.get_soil_profile_from_lonlat(lonlat=(-92.297702, 41.321), thickness=100)
+    soil.edit_soil_physical()
+    soil.edit_soil_chemical()
+    soil.edit_soil_organic()
+    soil.edit_soil_initial_water()
+    soil.edit_solute_sections()
+    soil.edit_soil_water_balance()
+    soil.edit_soil_crop()
+    model.save()
+    model.preview_simulation()

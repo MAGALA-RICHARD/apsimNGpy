@@ -961,7 +961,7 @@ if __name__ == '__main__':
     model = load_default_simulations(crop='maize')
     # model.path = 'clone.apsimx'
 
-    model.replace_met_file(weather_file=xp)
+    #model.replace_met_file(weather_file=xp)
     model.run()
-    model.get_weather_from_web((-93.50456, 42.601247))
+    model.get_weather_from_web((-93.50456, 42.601247), start=1986, end =2000)
     model.open_in_gui()

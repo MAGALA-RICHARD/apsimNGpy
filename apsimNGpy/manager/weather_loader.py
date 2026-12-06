@@ -339,8 +339,7 @@ def write_apsim_met(
     *,
     site: str | None = None,
     extra_metadata: Mapping[str, object] | None = None,
-    validate: bool = True,
-) -> str:
+    validate: bool = True,) -> str:
     """Validate and atomically write an APSIM-compatible ``.met`` file."""
 
     lon, lat = _validate_lonlat(lonlat)
@@ -348,13 +347,10 @@ def write_apsim_met(
     report = validate_met(frame)
     if validate:
         report.raise_for_errors()
-    tav, amp = calculate_tav_amp(frame)
     metadata = [
         f"!site: {site or 'Not stated'}",
         f"latitude = {lat:.6f}",
         f"longitude = {lon:.6f}",
-        f"tav = {tav:.3f}",
-        f"amp = {amp:.3f}",
     ]
     for key, value in (extra_metadata or {}).items():
         metadata.append(f"!{key}: {value}")
@@ -363,8 +359,7 @@ def write_apsim_met(
     values["year"] = values["year"].astype("int64")
     values["day"] = values["day"].astype("int64")
     body = values.to_csv(
-        sep=" ", index=False, header=False, na_rep="?", float_format="%.6g"
-    )
+        sep=" ", index=False, header=False, na_rep="?", float_format="%.6g")
     text = "\n".join(metadata) + "\n"
     text += " ".join(APSIM_COLUMNS) + "\n"
     text += " ".join(APSIM_UNITS) + "\n"
@@ -705,8 +700,7 @@ def get_met_nasa_power(
     *,
     impute_method: str | None = None,
     timeout: float = 60.0,
-    retries: int = 3,
-) -> str:
+    retries: int = 3,) -> str:
     frame = get_nasa_data(lonlat, start, end, timeout=timeout, retries=retries)
     if impute_method:
         frame = impute_data(frame, method=impute_method)  # type: ignore[arg-type]

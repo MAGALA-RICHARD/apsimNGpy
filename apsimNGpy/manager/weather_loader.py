@@ -400,8 +400,7 @@ def validate_met(met: pd.DataFrame, *, strict: bool = False) -> ValidationReport
     missing_columns = set(APSIM_COLUMNS).difference(met.columns)
     if missing_columns:
         report.issues.append(ValidationIssue(
-            "error", "missing_columns", f"missing columns: {sorted(missing_columns)}"
-        ))
+            "error", "missing_columns", f"missing columns: {sorted(missing_columns)}" ))
         if strict:
             report.raise_for_errors()
         return report
@@ -411,8 +410,7 @@ def validate_met(met: pd.DataFrame, *, strict: bool = False) -> ValidationReport
         rows = tuple(frame.index[frame[column].isna()].map(int))
         if rows:
             report.issues.append(ValidationIssue(
-                "error", "missing_value", f"{column} has {len(rows)} missing/non-numeric values", rows
-            ))
+                "error", "missing_value", f"{column} has {len(rows)} missing/non-numeric values", rows   ))
 
     if frame[list(APSIM_COLUMNS)].isna().any().any():
         if strict:
@@ -424,8 +422,7 @@ def validate_met(met: pd.DataFrame, *, strict: bool = False) -> ValidationReport
     bad_integer = frame.index[~(integer_year & integer_day)]
     if len(bad_integer):
         report.issues.append(ValidationIssue(
-            "error", "non_integer_date", "year and day must be integers", tuple(map(int, bad_integer))
-        ))
+            "error", "non_integer_date", "year and day must be integers", tuple(map(int, bad_integer))))
     else:
         try:
             dates = _dates_from_year_day(frame)
@@ -450,8 +447,7 @@ def validate_met(met: pd.DataFrame, *, strict: bool = False) -> ValidationReport
     checks = (
         (frame["radn"] < 0, "negative_radiation", "radiation must be non-negative"),
         (frame["rain"] < 0, "negative_rain", "rainfall must be non-negative"),
-        (frame["mint"] > frame["maxt"], "temperature_order", "mint exceeds maxt"),
-    )
+        (frame["mint"] > frame["maxt"], "temperature_order", "mint exceeds maxt"),)
     for mask, code, message in checks:
         rows = tuple(map(int, frame.index[mask]))
         if rows:
@@ -461,8 +457,7 @@ def validate_met(met: pd.DataFrame, *, strict: bool = False) -> ValidationReport
         (frame["radn"] > 45, "high_radiation", "radiation exceeds 45 MJ m-2 day-1"),
         (frame["rain"] > 500, "high_rain", "daily rainfall exceeds 500 mm"),
         (frame["mint"] < -80, "low_mint", "minimum temperature is below -80 °C"),
-        (frame["maxt"] > 60, "high_maxt", "maximum temperature exceeds 60 °C"),
-    )
+        (frame["maxt"] > 60, "high_maxt", "maximum temperature exceeds 60 °C"), )
     for mask, code, message in warnings:
         rows = tuple(map(int, frame.index[mask]))
         if rows:
@@ -480,8 +475,7 @@ def get_nasa_data(
     *,
     timeout: float = 60.0,
     retries: int = 3,
-    session: requests.Session | None = None,
-) -> pd.DataFrame:
+    session: requests.Session | None = None,) -> pd.DataFrame:
     """Download NASA POWER daily data and return APSIM weather columns."""
 
     _validate_years(start, end, minimum=1981)
@@ -497,8 +491,7 @@ def get_nasa_data(
         "time-standard": "LST",
     }
     with _get(
-        NASA_POWER_URL, params=params, timeout=timeout, retries=retries, session=session
-    ) as response:
+        NASA_POWER_URL, params=params, timeout=timeout, retries=retries, session=session) as response:
         try:
             parameter = response.json()["properties"]["parameter"]
             raw = pd.DataFrame(parameter)
@@ -547,8 +540,7 @@ def _download_daymet(
     end: int,
     *,
     timeout: float,
-    retries: int,
-) -> tuple[pd.DataFrame, str | None]:
+    retries: int,) -> tuple[pd.DataFrame, str | None]:
     _validate_years(start, end, minimum=1980)
     lon, lat = _validate_lonlat(lonlat)
     params = {
@@ -606,8 +598,7 @@ def impute_data(
     limit: int | None = None,
     copy: bool = True,
     verbose: bool = False,
-    **kwargs: object,
-) -> pd.DataFrame:
+    **kwargs: object,) -> pd.DataFrame:
     """Impute selected numeric weather fields.
 
     Interpolation uses record order unless ``method='time'``, which uses dates
@@ -663,8 +654,7 @@ def get_met_from_day_met(
     timeout: float = 60.0,
     wait: float | None = None,
     site: str | None = None,
-    **_: object,
-) -> str:
+    **_: object,) -> str:
     """Download Daymet weather and write an APSIM ``.met`` file.
 
     Daymet radiation is retained by default. Set ``radiation_source='nasa'``
@@ -768,8 +758,7 @@ def nearest_iem_station(
     distance, station = min(candidates)
     if radius_km is not None and distance > radius_km:
         raise WeatherDownloadError(
-            f"nearest station {station} is {distance:.1f} km away, beyond {radius_km:.1f} km"
-        )
+            f"nearest station {station} is {distance:.1f} km away, beyond {radius_km:.1f} km")
     return station
 
 

@@ -673,8 +673,7 @@ def get_met_from_day_met(
 
     retries = 0 if retry_number is None else int(retry_number)
     frame, detected_site = _download_daymet(
-        lonlat, start, end, timeout=timeout, retries=retries
-    )
+        lonlat, start, end, timeout=timeout, retries=retries)
     dates = _daymet_dates(frame)
     frame.index = dates
     expected = daterange(start, end)
@@ -704,7 +703,7 @@ def get_met_nasa_power(
     frame = get_nasa_data(lonlat, start, end, timeout=timeout, retries=retries)
     if impute_method:
         frame = impute_data(frame, method=impute_method)  # type: ignore[arg-type]
-    return write_apsim_met(frame, fname, lonlat, site=site or "NASA POWER")
+    return write_apsim_met(frame, fname, lonlat, site=site or "NASA POWER", extra_metadata={})
 
 
 def _is_within_USA_mainland(lonlat: Sequence[float]) -> bool:

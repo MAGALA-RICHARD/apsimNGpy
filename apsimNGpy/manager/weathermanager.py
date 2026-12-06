@@ -963,5 +963,5 @@ if __name__ == '__main__':
 
     #model.replace_met_file(weather_file=xp)
     model.run()
-    model.get_weather_from_web((-93.50456, 42.601247), start=1986, end =2000)
+    model.get_weather_from_web((-93.50456, 42.601247), start=1986, end =2003)
     model.open_in_gui()

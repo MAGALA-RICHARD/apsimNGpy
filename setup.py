@@ -5,7 +5,7 @@ from setuptools import setup, find_packages
 import sys
 from functools import cache
 
-VERSION = '1.5.7'
+VERSION = '1.5.8'
 
 DESCRIPTION = 'APSIM next generation package interface'
 LONG_DESCRIPTION = 'Run, edit, download soils and weather and interact with the apsimx file'

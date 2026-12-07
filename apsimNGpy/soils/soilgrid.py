@@ -40,7 +40,7 @@ def extract_layers(data, property, stat="mean"):
 
 URL = "https://rest.isric.org/soilgrids/v2.0/properties/query"
 
-params = {
+DEFAULT_PARAMS = {
     "lat": 42.0,
     "lon": -92.5,
     "property": ("soc", "clay", "sand", 'silt', 'cec', 'phh2o', 'bdod', 'wv0033', 'wv1500', 'nitrogen'),
@@ -60,8 +60,7 @@ def soil_grid_thickness():
         "15-30cm": 150,
         "30-60cm": 300,
         "60-100cm": 400,
-        "100-200cm": 1000,
-    }
+        "100-200cm": 1000, }
 
 
 def generate_thickness(data):
@@ -411,7 +410,7 @@ def get_soil_profile_soil_grid(lonlat,
     transform_soil_grid_data
     aggregate_data
     """
-    PARAMS = {**params}
+    PARAMS = {**DEFAULT_PARAMS}
     lon, lat = lonlat
     PARAMS['lat'] = lat
     PARAMS['lon'] = lon
@@ -429,7 +428,7 @@ def get_soil_profile_soil_grid(lonlat,
 
 if __name__ == "__main__":
     TH = [10, 100, 200, 200, 300, 300, 400, 500]
-    df = base_soil_grid_data(**params)
+    df = base_soil_grid_data(**DEFAULT_PARAMS)
     sd = transform_soil_grid_data(df)
     phys = physical(sd, TH)
     extend_soil_profile(soil_data=sd, var='bdod', thickness_mm=[10, 100, 200, 200, 300, 300, 400, 500], kind='linear')

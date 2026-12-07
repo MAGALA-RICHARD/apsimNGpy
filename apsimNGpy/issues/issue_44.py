@@ -72,6 +72,10 @@ class TestIssue44(TestCase):
         ser = pd.Series([1, 2, 34])
         self.container(ser)
 
+    def test_dict(self):
+        sim = {'1': 3, "5": 2}
+        self.container(sim)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
